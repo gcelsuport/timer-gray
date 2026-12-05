@@ -349,6 +349,8 @@
   .spin-btn:hover { background: #9d5cff; }
   .hrow.roul { border-left-color: #B06BFF; background: rgba(176,107,255,.08); }
   .hrow.roul .hd { color: #C99BFF; }
+  .hrow.info { border-left-color: var(--accent-2); }
+  .hrow.info .hd { color: var(--accent-2); }
 
 
   /* barra de estado fija */
@@ -700,7 +702,14 @@
       <button class="fit primary" id="btnAuth">AUTORIZAR</button>
       <button class="fit ghost" id="btnFolOff">Quitar</button>
     </div>
-    <p class="hint">Autoriza con una cuenta que sea mod del canal (o con la del propio canal). Subs, bits y raids no necesitan login.</p>
+    <hr>
+    <div class="sublabel">Seguidores que ya tenía el canal</div>
+    <div class="row">
+      <button class="fit" id="btnImportFol">IMPORTAR SEGUIDORES ACTUALES</button>
+      <span class="pnote" id="importInfo">Todavía no se importan.</span>
+    </div>
+    <p class="hint">Autoriza con una cuenta que sea mod del canal (o con la del propio canal). Subs, bits y raids no necesitan login.<br>
+      Importar marca a todos los que ya siguen el canal como "ya contados": si quitan el follow y lo vuelven a dar, no suman. Se hace solo la primera vez que se conectan los follows; el botón sirve para repetirlo cuando quieras.</p>
   </details>
 
   <!-- TIEMPO TOTAL -->
@@ -1619,6 +1628,9 @@
     if (gen !== esGen) return;
     if (r.ok) {
       setFollowStatus("escuchando (login " + fctx.modLogin + ")", "live");
+      if (metaLoaded && !(followsMeta && followsMeta.importedAt)) {
+        importFollowers().then((res) => addHistory("info", `Seguidores importados: ${res.total} (ya no suman si vuelven a dar follow)`, null)).catch(() => {});
+      }
     } else if (r.status === 403) {
       followStop();
       setFollowStatus(fctx.modLogin + " no es mod de " + TW_CHANNEL, "err");
@@ -1627,6 +1639,48 @@
       setFollowStatus("no se pudo suscribir (" + r.status + "), reintentando", "err");
       esRetry = setTimeout(followConnect, 10000);
     }
+  }
+
+  /* ---------------- importar seguidores actuales ----------------
+     Marca a todos los que ya siguen el canal en /follows, sin sumar tiempo.
+     Así quien ya seguía y hace unfollow + follow no cuenta como nuevo. */
+  const followsMetaRef = ref(db, "followsMeta");
+  let followsMeta = null, metaLoaded = false, importing = false;
+  onValue(followsMetaRef, (s) => { followsMeta = s.val(); metaLoaded = true; if (hooks.followsMeta) hooks.followsMeta(); });
+  async function importFollowers(progress) {
+    if (importing) throw new Error("ya se está importando");
+    if (!cfg.clientId || !cfg.token) throw new Error("primero autoriza los follows");
+    importing = true;
+    try {
+      const vr = await fetch("https://id.twitch.tv/oauth2/validate", { headers: { Authorization: "OAuth " + cfg.token } });
+      if (!vr.ok) throw new Error("login vencido, autoriza de nuevo");
+      const headers = { "Client-Id": cfg.clientId, Authorization: "Bearer " + cfg.token };
+      const ud = await (await fetch("https://api.twitch.tv/helix/users?login=" + TW_CHANNEL, { headers })).json();
+      const bid = ud.data && ud.data[0] && ud.data[0].id;
+      if (!bid) throw new Error("no se encontró el canal");
+      const have = new Set();
+      (await get(ref(db, "follows"))).forEach((c) => { have.add(c.key); });
+      let cursor = "", total = 0, added = 0, pending = {};
+      const flush = async () => { if (Object.keys(pending).length) { const p = pending; pending = {}; await update(ref(db), p); } };
+      do {
+        const r = await fetch("https://api.twitch.tv/helix/channels/followers?first=100&broadcaster_id=" + bid + (cursor ? "&after=" + encodeURIComponent(cursor) : ""), { headers });
+        if (r.status === 401) throw new Error("login vencido, autoriza de nuevo");
+        if (r.status === 403) throw new Error("la cuenta autorizada no es mod de " + TW_CHANNEL);
+        if (!r.ok) throw new Error("Twitch respondió " + r.status);
+        const d = await r.json();
+        for (const f of d.data || []) {
+          total++;
+          const k = safeKey(f.user_id);
+          if (!have.has(k)) { have.add(k); pending["follows/" + k] = now(); added++; }
+        }
+        if (Object.keys(pending).length >= 500) await flush();
+        if (progress) progress(total, num(d.total));
+        cursor = (d.pagination && d.pagination.cursor) || "";
+      } while (cursor);
+      await flush();
+      await set(followsMetaRef, { importedAt: now(), total, added, by: whereLabel() });
+      return { total, added };
+    } finally { importing = false; }
   }
 
   function onFollow(ev) {
@@ -1926,9 +1980,10 @@
       snap.forEach((c) => { rows.push(c.val()); });
       rows.reverse();
       histEl.innerHTML = rows.map((h) => {
-        const kind = ({ manual: "manual", skip: "skip", end: "skip", "auto-x2": "x2", "manual-x2": "x2", x2: "x2", ruleta: "roul" })[h.kind] || "auto";
+        const kind = ({ manual: "manual", skip: "skip", end: "skip", "auto-x2": "x2", "manual-x2": "x2", x2: "x2", ruleta: "roul", info: "info" })[h.kind] || "auto";
         let d = "";
         if (h.kind === "ruleta") d = "RULETA";
+        else if (h.kind === "info") d = "INFO";
         else if (h.kind === "skip") d = "no sumó";
         else if (h.kind === "end") d = "FIN";
         else if (h.kind === "x2") d = "MULT";
@@ -1991,6 +2046,24 @@
         + "&redirect_uri=" + encodeURIComponent(REDIRECT)
         + "&scope=" + encodeURIComponent("moderator:read:followers")
         + "&force_verify=true";
+    });
+    hooks.followsMeta = () => {
+      $("importInfo").textContent = followsMeta && followsMeta.importedAt
+        ? `Última vez: ${new Date(followsMeta.importedAt).toLocaleString("es-MX", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })} · ${followsMeta.total} seguidores`
+        : "Todavía no se importan.";
+    };
+    hooks.followsMeta();
+    $("btnImportFol").addEventListener("click", async () => {
+      const btn = $("btnImportFol");
+      btn.disabled = true;
+      try {
+        const res = await importFollowers((n, tot) => { $("importInfo").textContent = `Importando... ${n}${tot ? " de " + tot : ""}`; });
+        addHistory("info", `Seguidores importados: ${res.total} (${res.added} nuevos en la lista)`, null);
+        hooks.followsMeta();
+      } catch (e) {
+        $("importInfo").textContent = "No se pudo: " + e.message;
+      }
+      btn.disabled = false;
     });
     $("btnFolOff").addEventListener("click", () => {
       if (confirm("¿Quitar el login de Twitch? Los follows dejarán de contarse.")) update(configRef, { token: null });
