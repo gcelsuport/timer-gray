@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Estadísticas del extensible de grayinner</title>
+<style>
+/* Estilo pedido: igual que el reporte del extensible de kizashi (oscuro, monoespaciado, tarjetas con borde de color). */
+:root{color-scheme:dark;--bg:#04060C;--panel:#0A1120;--border:#1B2A4A;--text:#E6EEFF;--muted:#7083AA;--accent:#2F7BFF;--accent2:#00C2FF}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 Consolas,"SFMono-Regular","DejaVu Sans Mono",monospace;overflow-x:clip}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.wrap{max-width:1240px;margin:0 auto;padding:28px 24px 60px}
+h1{margin:0;font-size:22px;letter-spacing:.3em;color:var(--accent);font-weight:700}
+.sub{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;color:var(--muted);font-size:12px;letter-spacing:.06em;margin-top:6px}
+h2{display:flex;align-items:center;gap:10px;margin:38px 0 14px;font-size:14px;letter-spacing:.16em;text-transform:uppercase}
+h2::before{content:"";width:4px;height:16px;border-radius:2px;background:var(--accent)}
+h2 small{font-size:11px;letter-spacing:.04em;text-transform:none;color:var(--muted);font-weight:400}
+.hero{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:22px}
+.hb{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:16px 18px}
+.hb .k{font-size:11px;letter-spacing:.14em;color:var(--muted);text-transform:uppercase}
+.hb .v{font-size:clamp(22px,3vw,30px);font-weight:700;font-variant-numeric:tabular-nums;margin-top:6px;white-space:nowrap}
+.hb .s{font-size:12px;color:var(--muted);margin-top:4px}
+.hb.main{border-color:var(--accent);background:linear-gradient(180deg,#0D1A35,var(--panel))}
+.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.card{background:var(--panel);border:1px solid var(--border);border-left:4px solid var(--c);border-radius:12px;padding:18px 18px 16px}
+.cl{font-size:11px;letter-spacing:.16em;color:var(--muted);text-transform:uppercase}
+.cb{font-size:28px;font-weight:700;margin:10px 0 12px;font-variant-numeric:tabular-nums}
+.cb span{font-size:13px;font-weight:400;color:var(--muted)}
+.ln{font-size:12.5px;color:var(--muted);line-height:1.75}.ln b{color:var(--text)}
+.box{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:8px 18px 12px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{text-align:left;font-size:11px;letter-spacing:.12em;color:var(--muted);font-weight:400;text-transform:uppercase;padding:12px 8px;border-bottom:1px solid var(--border)}
+td{padding:10px 8px;border-bottom:1px solid #121d36;font-variant-numeric:tabular-nums}
+.r{text-align:right;white-space:nowrap}th.r{text-align:right}
+.bar{width:34%}.bar i{display:block;height:8px;border-radius:4px;background:var(--accent);min-width:2px}
+tr.tot td{font-weight:700;border-top:1px solid var(--border)}tr.mut td{color:var(--muted)}
+.tops{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.tbox{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:14px 16px}
+.th{font-size:11px;letter-spacing:.14em;color:var(--muted);text-transform:uppercase;margin-bottom:6px}
+.pos{color:var(--accent2);width:2em}
+.scroll{overflow-x:auto}
+.note{font-size:12px;color:var(--muted);line-height:1.8;margin-top:12px}.note b{color:var(--text);font-weight:400}
+@media(max-width:1000px){.grid,.hero{grid-template-columns:repeat(2,minmax(0,1fr))}.tops{grid-template-columns:1fr}}
+@media(max-width:560px){.grid,.hero{grid-template-columns:1fr}.bar{display:none}.wrap{padding:20px 14px 40px}h1{font-size:18px;letter-spacing:.2em}}
+
+.top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.btn{font:700 12px Consolas,monospace;letter-spacing:.08em;color:var(--accent2);background:rgba(0,194,255,.08);border:1px solid var(--accent2);border-radius:8px;padding:9px 14px;cursor:pointer}
+.btn:hover{background:rgba(0,194,255,.18)}
+.msg{padding:60px 0;color:var(--muted);text-align:center}
+</style></head><body><div class="wrap">
+<div class="top"><div><h1>ESTADÍSTICAS DEL EXTENSIBLE</h1></div><button class="btn" id="reload">ACTUALIZAR</button></div>
+<div class="sub"><span id="rng">Cargando datos...</span><span>grayinner · hora Perú</span></div>
+<div id="out"><div class="msg">Cargando datos del timer...</div></div>
+</div>
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+import { getDatabase, ref, get } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
+import { getAuth, onAuthStateChanged, signInAnonymously } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
+const firebaseConfig = {
+    apiKey: "AIzaSyCRJXDtGUWSV6Ww1mf_WN2o7O9iv0BMmNI",
+    authDomain: "timer-gray.firebaseapp.com",
+    databaseURL: "https://timer-gray-default-rtdb.firebaseio.com",
+    projectId: "timer-gray",
+    storageBucket: "timer-gray.firebasestorage.app",
+    messagingSenderId: "311704464049",
+    appId: "1:311704464049:web:c93000bb1d1fc6b282d090"
+  };
+const app = initializeApp(firebaseConfig), db = getDatabase(app), auth = getAuth(app);
+const $ = (id) => document.getElementById(id);
+const E = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const dur = (sec) => { sec = Math.round(Math.abs(sec)); const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s = sec % 60, o = []; if (h) o.push(h + " h"); if (m) o.push(m + " min"); if (s || !o.length) o.push(s + " seg"); return o.join(" "); };
+const hms = (sec) => { sec = Math.max(0, Math.round(sec)); return Math.floor(sec / 3600) + ":" + String(Math.floor(sec % 3600 / 60)).padStart(2, "0") + ":" + String(sec % 60).padStart(2, "0"); };
+const nf = (x) => x.toLocaleString("en-US");
+// todo en hora de Perú (UTC-5), sin importar la zona de quien abra la página
+const pe = (ts) => { const d = new Date(ts - 5 * 3600 * 1000); const p = (n) => String(n).padStart(2, "0");
+  return { dm: p(d.getUTCDate()) + "/" + p(d.getUTCMonth() + 1), hm: p(d.getUTCHours()) + ":" + p(d.getUTCMinutes()), hms: p(d.getUTCHours()) + ":" + p(d.getUTCMinutes()) + ":" + p(d.getUTCSeconds()), key: d.getUTCFullYear() * 10000 + (d.getUTCMonth() + 1) * 100 + d.getUTCDate() }; };
+const count = (arr) => { const m = new Map(); arr.forEach(([k, v]) => m.set(k, (m.get(k) || 0) + (v == null ? 1 : v))); return [...m.entries()].sort((a, b) => b[1] - a[1]); };
+const B = (x) => "<b>" + x + "</b>";
+const AUTO = (h) => h.kind === "auto" || h.kind === "auto-x2";
+const mfac = (h) => { const m = / · x([\d.]+)$/.exec(h.text); return m ? Number(m[1]) : 1; };
+
+function render(d) {
+  const H = Object.values(d.history || {}).filter((h) => h && h.ts && typeof h.text === "string").sort((a, b) => a.ts - b.ts);
+  if (!H.length) { $("rng").textContent = "Sin movimientos"; $("out").innerHTML = '<div class="msg">Todavía no hay movimientos en el historial.</div>'; return; }
+  const del = (h) => Number(h.delta) || 0, sum = (a) => a.reduce((t, h) => t + del(h), 0) / 1000;
+  const subs = H.filter((h) => AUTO(h) && h.text.startsWith("Sub "));
+  const gift = subs.filter((h) => h.text.includes(" regalado por ")), own = subs.filter((h) => !h.text.includes(" regalado por "));
+  const plan = {}; subs.forEach((h) => { const p = /^Sub (\S+)/.exec(h.text)[1]; plan[p] = (plan[p] || 0) + 1; });
+  const upg = subs.filter((h) => h.text.includes("(sigue pagando") || h.text.includes("(pasó de Prime"));
+  const gifters = count(gift.map((h) => [/^Sub \S+ regalado por (.+?) a /.exec(h.text)?.[1] || "?"]));
+  const bits = H.filter((h) => AUTO(h) && /^\d+ bits de /.test(h.text)), bval = (h) => parseInt(h.text, 10);
+  const bwho = count(bits.map((h) => [/^\d+ bits de (.+?)( · x[\d.]+)?$/.exec(h.text)[1], bval(h)]));
+  const bitsN = bits.reduce((t, h) => t + bval(h), 0), bX = bits.filter((h) => h.kind === "auto-x2");
+  const raids = H.filter((h) => AUTO(h) && h.text.startsWith("Raid de")).map((h) => { const m = /^Raid de (.+?) con (\d+)/.exec(h.text); return { who: m ? m[1] : "?", v: m ? +m[2] : 0, h }; });
+  const raidV = raids.reduce((t, r) => t + r.v, 0), bigR = raids.reduce((a, r) => (!a || r.v > a.v) ? r : a, null);
+  const rviews = count(raids.map((r) => [r.who, r.v]));
+  const fol = H.filter((h) => AUTO(h) && h.text.startsWith("Follow de")), folSkip = H.filter((h) => h.kind === "skip" && h.text.startsWith("Follow de"));
+  const x2ev = H.filter((h) => h.kind === "auto-x2"), x2act = H.filter((h) => h.kind === "x2" && h.text.includes("activado"));
+  const x2extra = x2ev.reduce((t, h) => t + del(h) * (1 - 1 / mfac(h)), 0) / 1000;
+  const factors = count(x2act.map((h) => ["x" + (/Multiplicador x([\d.]+)/.exec(h.text)?.[1] || "?")]));
+  const x2durs = x2act.map((h) => /\((\d+:\d+(?::\d+)?)\)/.exec(h.text)?.[1]).filter(Boolean);
+  const man = H.filter((h) => (h.kind === "manual" || h.kind === "manual-x2") && h.delta != null);
+  const isQuick = (h) => h.text.includes("sumado a mano") || h.text.includes("Donación PayPal");
+  const quick = man.filter(isQuick), adj = man.filter((h) => !isQuick(h));
+  const adjAdd = adj.filter((h) => del(h) > 0), adjRem = adj.filter((h) => del(h) < 0);
+  const byWho = count(adj.map((h) => [h.by || "?"]));
+  const skips = H.filter((h) => h.kind === "skip"), ends = H.filter((h) => h.kind === "end");
+  const skipTimer = skips.filter((h) => (h.note || "").includes("terminado"));
+  const rul = count(H.filter((h) => h.kind === "ruleta").map((h) => [h.text.replace("Ruleta: salió ", "")]));
+  const rulN = rul.reduce((t, [, v]) => t + v, 0);
+  let paused = 0, ps = null, pauses = 0;
+  H.forEach((h) => { if (h.kind !== "manual") return; if (h.text === "Pausa" && ps == null) { ps = h.ts; pauses++; } else if (h.text === "Play" && ps != null) { paused += h.ts - ps; ps = null; } });
+  const tm = d.timer || {}, ended = !!tm.ended && !tm.isRunning;
+  if (ps != null) paused += (ended && ends.length ? ends[ends.length - 1].ts : Date.now()) - ps;
+  const autoT = sum(H.filter(AUTO)), manNet = sum(man), total = autoT + manNet;
+  const st = Number(d.uptime && d.uptime.start) || 0;
+  const endTs = ended && ends.length ? ends[ends.length - 1].ts : Date.now();
+  const upSec = st ? (endTs - st) / 1000 : 0;
+  const imp = d.followsMeta || {}, pr = d.prices || {};
+  const card = (c, label, big, unit, lines) => `<div class="card" style="--c:${c}"><div class="cl">${label}</div><div class="cb">${big} <span>${unit}</span></div>${lines.map((l) => `<div class="ln">${l}</div>`).join("")}</div>`;
+  const cards = [
+    card("#2029ff", "Subs", nf(subs.length), "contados", [`Tier 1: ${B(plan.T1 || 0)} · Prime: ${B(plan.Prime || 0)}`, `Tier 2: ${B(plan.T2 || 0)} · Tier 3: ${B(plan.T3 || 0)}`, `Propios: ${B(own.length)} · Regalados: ${B(gift.length)}`, `Regalo o Prime a pagado: ${B(upg.length)}`, `Con multiplicador: ${B(subs.filter((h) => h.kind === "auto-x2").length)}`, `Tiempo: ${B(dur(sum(subs)))}`]),
+    card("#a855f7", "Bits", nf(bitsN), "bits", [`Cheers: ${B(bits.length)}`, `Con multiplicador: ${B(bX.length)} cheers · ${B(nf(bX.reduce((t, h) => t + bval(h), 0)))} bits`, `El más grande: ${B(nf(bits.reduce((a, h) => Math.max(a, bval(h)), 0)))} bits`, `Tiempo: ${B(dur(sum(bits)))}`]),
+    card("#ff9f2e", "Raids", raids.length, "raids", [`Viewers en total: ${B(raidV)}`, bigR ? `El más grande: ${B(bigR.v)} viewers (${E(bigR.who)})` : "El más grande: -", `Con multiplicador: ${B(raids.filter((r) => r.h.kind === "auto-x2").length)}`, `Tiempo: ${B(dur(sum(raids.map((r) => r.h))))}`]),
+    card("#ea83ff", "Follows", fol.length, "follows", [`Con multiplicador: ${B(fol.filter((h) => h.kind === "auto-x2").length)}`, `Repetidos (no sumaron): ${B(folSkip.length)}`, `Seguidores importados: ${B(imp.total || 0)}`, `Tiempo: ${B(dur(sum(fol)))}`]),
+    card("#3d8bff", "Multiplicador", x2ev.length, "eventos", [`Veces activado: ${B(x2act.length)}` + (factors.length ? " (" + factors.map(([k, v]) => `${E(k)} ${v} ${v === 1 ? "vez" : "veces"}`).join(", ") + ")" : ""), `Duraciones: ${B(x2durs.join(" · ") || "-")}`, `Tiempo total de esos eventos: ${B(dur(sum(x2ev)))}`, `Extra ganado por el multiplicador: ${B(dur(x2extra))}`]),
+    card("#ff4d6d", "Ajustes manuales", adjAdd.length, "agregados", [`Tiempo agregado: ${B(dur(sum(adjAdd)))}`, `Quitados: ${B(adjRem.length)} (-${dur(sum(adjRem))})`, `Neto: ${B(dur(sum(adj)))}`, ...byWho.map(([k, v]) => `${E(k)}: ${B(v)}`)]),
+    card("#529c4a", "Botones rápidos y donaciones", quick.length, "usos", [`Subs sumados a mano: ${B(quick.filter((h) => h.text.includes("sumado a mano")).length)}`, `Donaciones: ${B(quick.filter((h) => h.text.includes("Donación")).length)}`, `Tiempo: ${B(dur(sum(quick)))}`]),
+    card("#ff9f2e", "No contados", skips.length, "eventos", [`Follows repetidos: ${B(folSkip.length)}`, `Llegaron con el timer terminado: ${B(skipTimer.length)}`, `Veces que llegó a 0: ${B(ends.length)}`])
+  ];
+  const tipos = [["Subs", sum(subs)], ["Bits", sum(bits)], ["Raids", sum(raids.map((r) => r.h))], ["Follows", sum(fol)], ["Botones rápidos y donaciones", sum(quick)], ["Ajustes manuales (neto)", sum(adj)]];
+  const pct = (t) => total ? t / total * 100 : 0;
+  const top = (title, list, fmt) => `<div class="tbox"><div class="th">${title}</div><table>` + (list.length ? list.slice(0, 8).map(([k, v], i) => `<tr><td class="pos">${i + 1}</td><td>${E(k)}</td><td class="r">${fmt(v)}</td></tr>`).join("") : `<tr><td>Nadie todavía</td></tr>`) + "</table></div>";
+  const days = new Map();
+  H.forEach((h) => { const p = pe(h.ts); if (!days.has(p.key)) days.set(p.key, { dm: p.dm, subs: 0, bits: 0, raids: 0, fol: 0, rul: 0, auto: 0, man: 0 }); const x = days.get(p.key);
+    if (AUTO(h)) { if (h.text.startsWith("Sub ")) x.subs++; else if (/^\d+ bits de /.test(h.text)) x.bits += bval(h); else if (h.text.startsWith("Raid")) x.raids++; else if (h.text.startsWith("Follow")) x.fol++; x.auto += del(h) / 1000; }
+    if ((h.kind === "manual" || h.kind === "manual-x2") && h.delta != null) x.man += del(h) / 1000;
+    if (h.kind === "ruleta") x.rul++; });
+  const rmax = rul.length ? rul[0][1] : 1;
+  const f0 = pe(H[0].ts), f1 = pe(H[H.length - 1].ts);
+  $("rng").textContent = `Del ${f0.dm} ${f0.hms} al ${f1.dm} ${f1.hms} · ${H.length} movimientos`;
+  $("out").innerHTML = `
+<div class="hero">
+ <div class="hb main"><div class="k">Tiempo total del directo</div><div class="v">${st ? hms(upSec) : "-"}</div><div class="s">${st ? "desde el " + pe(st).dm + " " + pe(st).hm : "sin inicio guardado"}</div></div>
+ <div class="hb"><div class="k">Sumado al timer</div><div class="v">${hms(total)}</div><div class="s">automático ${dur(autoT)} · manual ${dur(manNet)}</div></div>
+ <div class="hb"><div class="k">Timer en pausa</div><div class="v">${hms(paused / 1000)}</div><div class="s">${pauses} ${pauses === 1 ? "pausa" : "pausas"}</div></div>
+ <div class="hb"><div class="k">${ended ? "Final" : "Estado"}</div><div class="v">${ended ? "Llegó a 0" : tm.isRunning ? "En marcha" : "En pausa"}</div><div class="s">${ended && ends.length ? pe(ends[ends.length - 1].ts).dm + " a las " + pe(ends[ends.length - 1].ts).hms : "datos al " + pe(Date.now()).dm + " " + pe(Date.now()).hm}</div></div>
+</div>
+<h2>Resumen</h2><div class="grid">${cards.join("")}</div>
+<h2>Tiempo agregado por tipo <small>lo que sumó cada cosa al timer</small></h2>
+<div class="box scroll"><table><tr><th>Tipo</th><th></th><th class="r">Tiempo sumado</th><th class="r">% del total</th></tr>
+${tipos.map(([a, t]) => `<tr><td>${a}</td><td class="bar"><i style="width:${Math.max(0, pct(t)).toFixed(1)}%"></i></td><td class="r">${dur(t)}</td><td class="r">${pct(t).toFixed(1)}%</td></tr>`).join("")}
+<tr class="tot"><td>Total agregado al timer</td><td></td><td class="r">${dur(total)}</td><td class="r">100%</td></tr>
+<tr class="mut"><td>Automático (Twitch) vs manual</td><td></td><td class="r" colspan="2">${dur(autoT)} / ${dur(manNet)}</td></tr>
+<tr class="mut"><td>Extra que puso el multiplicador (ya incluido arriba)</td><td></td><td class="r" colspan="2">${dur(x2extra)}</td></tr></table></div>
+<h2>Quién aportó más</h2>
+<div class="tops">${top("Regalaron más subs", gifters, (v) => v + (v === 1 ? " sub" : " subs"))}${top("Dieron más bits", bwho, (v) => nf(v) + " bits")}${top("Raids recibidos", rviews, (v) => v + " viewers")}</div>
+<h2>Por día <small>día según la hora de Perú</small></h2>
+<div class="box scroll"><table><tr><th>Día</th><th class="r">Subs</th><th class="r">Bits</th><th class="r">Raids</th><th class="r">Follows</th><th class="r">Ruleta</th><th class="r">Automático</th><th class="r">Manual</th><th class="r">Total</th></tr>
+${[...days.entries()].sort((a, b) => a[0] - b[0]).map(([, x]) => `<tr><td>${x.dm}</td><td class="r">${x.subs}</td><td class="r">${nf(x.bits)}</td><td class="r">${x.raids}</td><td class="r">${x.fol}</td><td class="r">${x.rul}</td><td class="r">${dur(x.auto)}</td><td class="r">${x.man ? (x.man < 0 ? "-" : "") + dur(x.man) : "0 seg"}</td><td class="r"><b>${dur(x.auto + x.man)}</b></td></tr>`).join("")}</table></div>
+<h2>Ruleta <small>${rulN} ${rulN === 1 ? "giro" : "giros"}</small></h2>
+<div class="box scroll"><table><tr><th>Salió</th><th></th><th class="r">Veces</th><th class="r">%</th></tr>
+${rul.length ? rul.map(([k, v]) => `<tr><td>${E(k)}</td><td class="bar"><i style="width:${(v / rmax * 100).toFixed(0)}%;background:#B06BFF"></i></td><td class="r">${v} ${v === 1 ? "vez" : "veces"}</td><td class="r">${(v / rulN * 100).toFixed(0)}%</td></tr>`).join("") : '<tr><td>Todavía no se ha girado.</td></tr>'}</table></div>
+<p class="note">El tiempo de cada evento es el que sumó en su momento, con los precios que había entonces. Precios actuales: sub T1 <b>${dur(pr.t1 || 0)}</b> · T2 <b>${dur(pr.t2 || 0)}</b> · T3 <b>${dur(pr.t3 || 0)}</b> · 100 bits <b>${dur(pr.bitsPer100 || 0)}</b> · raid <b>${dur(pr.raidBase || 0)}</b> · follow <b>${dur(pr.follow || 0)}</b>.<br>
+El tiempo en pausa se calcula con los Play y Pausa del historial. Lo que salió en la ruleta se cuenta en "Ajustes manuales" cuando se agregó a mano. Si se borra el historial desde el panel, estas estadísticas empiezan de cero.</p>`;
+}
+
+async function load() {
+  $("reload").disabled = true;
+  try {
+    const keys = ["history", "timer", "uptime", "prices", "followsMeta"];
+    const snaps = await Promise.all(keys.map((k) => get(ref(db, k))));
+    const d = {}; keys.forEach((k, i) => { d[k] = snaps[i].val(); });
+    render(d);
+  } catch (e) { $("out").innerHTML = '<div class="msg">No se pudieron leer los datos. Revisa que el acceso Anónimo siga activo en Firebase.</div>'; }
+  $("reload").disabled = false;
+}
+const user = await new Promise((res) => { const off = onAuthStateChanged(auth, (u) => { off(); res(u); }); });
+try { if (!user) await signInAnonymously(auth); } catch (e) { $("out").innerHTML = '<div class="msg">No se pudo conectar con Firebase.</div>'; throw e; }
+$("reload").addEventListener("click", load);
+load();
+</script></body></html>
